@@ -14,6 +14,7 @@ The first tools happen to be about trading and taxes, but this repo isn't limite
 |---|---|---|
 | [trading-statement-analyzer](trading-statement-analyzer/) | Drag-and-drop dashboard for statement exports from Trading 212, eToro, Revolut, Crypto.com, Coinbase, Delta, Ledger Live and XRP Ledger. Real P&L, fees, spreads, avg buy/sell prices per instrument, cross-platform wallet-transfer tracing with cost basis carried, duplicate-safe overlapping statements, combined EUR totals. | Single HTML file |
 | [cytax](cytax/) | Cyprus **Article 20E** crypto tax engine (flat 8% on disposal gains, from 1 Jan 2026). FIFO, EUR, completeness gate, full evidence trail, policy-driven treatment of ambiguous income with sensitivity analysis. Offline by test-enforced guarantee. | Python |
+| [cyprus-personal-tax](cyprus-personal-tax/) | Cyprus **personal income tax 2026** (the tax-reform year): new brackets (€22,000 tax-free), SIC & GeSY, the Art. 14Β family deductions with their hard income limits, expat exemptions, foreign-pension flat-5% election. Simple browser calculator + advanced Python engine with tests. | HTML + Python |
 
 Each tool is self-contained in its own folder with its own README covering usage, assumptions and limitations. Start there.
 
