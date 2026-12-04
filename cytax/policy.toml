@@ -1,0 +1,21 @@
+# Treatment of income-like receipts under Article 20E.
+#
+# Nobody can settle these until the Cyprus Tax Department publishes guidance,
+# expected early 2027.  They are therefore configuration, not a hard-coded
+# assumption, and `sensitivity.csv` shows what each choice costs.
+#
+# Allowed values:
+#   income_at_market        taxed as income on receipt; that value is the cost basis
+#   rebate_zero_basis       not income; the coins enter with a zero cost basis
+#   not_income_market_basis not income; the coins enter at market value
+#
+# The shipped defaults mirror the Koinly configuration recorded in the design,
+# so the Gate A parity run compares like with like.  They are defaults, not
+# recommendations.
+
+[treatment]
+staking = "income_at_market"
+rewards = "income_at_market"
+interest = "income_at_market"
+cashback = "income_at_market"
+airdrops = "income_at_market"
