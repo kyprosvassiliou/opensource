@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyprus Personal Tax 2026</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2330; --border:#2d3646;
+    --text:#e6edf3; --muted:#8b98a9; --green:#3fb950; --red:#f85149;
+    --blue:#58a6ff; --amber:#d29922; --purple:#bc8cff;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{background:var(--bg); color:var(--text); font-family:'Segoe UI',system-ui,sans-serif; padding:24px; max-width:1100px; margin:0 auto;}
+  h1{font-size:22px; margin-bottom:4px;}
+  .sub{color:var(--muted); font-size:13px; margin-bottom:18px; line-height:1.5;}
+  h2{font-size:14px; margin:20px 0 10px; color:var(--muted); text-transform:uppercase; letter-spacing:.06em;}
+  .grid{display:grid; grid-template-columns:1fr 1fr; gap:22px;}
+  @media (max-width:900px){ .grid{grid-template-columns:1fr;} }
+  .panel{background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:18px;}
+  label{display:block; font-size:12.5px; color:var(--muted); margin:12px 0 4px;}
+  label:first-of-type{margin-top:0;}
+  input[type=number], select{width:100%; background:var(--panel2); border:1px solid var(--border); border-radius:8px; padding:8px 10px; color:var(--text); font-size:14px;}
+  .row2{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+  .chk{display:flex; align-items:center; gap:8px; margin-top:10px; font-size:13px; color:var(--text);}
+  .chk input{width:auto;}
+  .hint{font-size:11px; color:var(--muted); margin-top:3px; line-height:1.4;}
+  .cards{display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:10px; margin-top:6px;}
+  .card{background:var(--panel2); border:1px solid var(--border); border-radius:10px; padding:12px 14px;}
+  .card .lbl{font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; margin-bottom:5px;}
+  .card .val{font-size:18px; font-weight:600; font-variant-numeric:tabular-nums;}
+  .big .val{font-size:22px; color:var(--green);}
+  .neg{color:var(--red);} .pos{color:var(--green);}
+  table{border-collapse:collapse; width:100%; font-size:12.5px; margin-top:6px;}
+  th,td{padding:6px 10px; border-top:1px solid #222a38; text-align:right; font-variant-numeric:tabular-nums;}
+  th{color:var(--muted); font-weight:600;}
+  th:first-child, td:first-child{text-align:left;}
+  .warn{color:var(--amber); font-size:12px; margin-top:8px; line-height:1.5;}
+  .note{color:var(--muted); font-size:11.5px; margin-top:16px; line-height:1.6;}
+  a{color:var(--blue);}
+</style>
+</head>
+<body>
+<h1>Cyprus Personal Tax Calculator — Tax Year 2026</h1>
+<div class="sub">The 2026 tax reform rules (Law Ν.244(Ι)/2025, in force 1 Jan 2026): tax-free up to €22,000, new family deductions, SIC &amp; GeSY. Everything runs in your browser — nothing is sent anywhere. <b>Not tax advice.</b></div>
+
+<div class="grid">
+<div class="panel">
+  <h2 style="margin-top:0">Your situation</h2>
+  <label>Employment type</label>
+  <select id="emptype">
+    <option value="employee">Employee</option>
+    <option value="self">Self-employed</option>
+  </select>
+  <label>Gross annual income (€)</label>
+  <input type="number" id="gross" value="30000" min="0" step="100">
+  <div class="hint">Include the 13th salary if you get one — it is taxed like normal salary.</div>
+
+  <label>Children you claim (dependants)</label>
+  <div class="row2">
+    <input type="number" id="children" value="0" min="0" max="12" step="1">
+    <div class="chk"><input type="checkbox" id="singleparent"><span>Single parent / full custody (double)</span></div>
+  </div>
+  <div class="hint">Per parent: €1,000 first, €1,250 second, €1,500 third+. Child &lt;18, pupil &lt;20, National Guard &lt;21, student &lt;24, or incapacitated.</div>
+
+  <label>Housing: mortgage interest + rent paid for main residence (€/year)</label>
+  <input type="number" id="housing" value="0" min="0" step="50">
+  <div class="hint">One combined cap of €2,000 per person. From 1 Jul 2026 rent counts only if paid electronically.</div>
+
+  <label>Green / energy upgrades, EV, charger (€/year)</label>
+  <input type="number" id="green" value="0" min="0" step="50">
+  <div class="hint">Capped at €1,000. Minus any public grant received.</div>
+
+  <label>Home insurance vs natural disasters (€/year)</label>
+  <input type="number" id="homeins" value="0" min="0" step="10">
+  <div class="hint">Capped at €500 — no income limit applies to this one.</div>
+
+  <label>Gross FAMILY income for the deduction limit (€)</label>
+  <input type="number" id="famincome" value="" min="0" step="100" placeholder="leave empty = same as your gross">
+  <div class="chk"><input type="checkbox" id="livingalone"><span>Single person living alone (limit €40,000)</span></div>
+  <div class="hint">Hard cut-off, not a taper: 0–2 children €100,000 · 3–4 children €150,000 · 5+ €200,000. €1 over and the child/housing/green deductions are lost.</div>
+
+  <label>Expat exemption</label>
+  <select id="expat">
+    <option value="none">None</option>
+    <option value="e50">50% — Art. 8(23A), pay &gt; €55,000, 17 years</option>
+    <option value="e25">25% "returnee" — Art. 8(21B), max €25,000/yr</option>
+    <option value="e20">20% — Art. 8(21A), max €8,550/yr</option>
+  </select>
+
+  <label>Life insurance / provident / pension contributions (€/year, optional)</label>
+  <input type="number" id="lifeins" value="0" min="0" step="50">
+  <div class="hint">Deductible together with SIC &amp; GeSY up to 1/5 of chargeable income.</div>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0">Result</h2>
+  <div class="cards" id="cards"></div>
+  <div id="warns"></div>
+  <h2>Income tax by band</h2>
+  <table id="bands"><thead><tr><th>Band</th><th>Rate</th><th>Taxed</th><th>Tax</th></tr></thead><tbody></tbody></table>
+  <h2>How it was computed</h2>
+  <table id="steps"><tbody></tbody></table>
+</div>
+</div>
+
+<div class="note">
+  Rules implemented: 2026 brackets €0–22,000 @0%, –32,000 @20%, –42,000 @25%, –72,000 @30%, above @35% ·
+  Social Insurance 8.8% employee / 16.6% self-employed on insurable earnings capped at €68,904/yr ·
+  GeSY 2.65% employee / 4% self-employed capped at €180,000 of income ·
+  SIC, GeSY and personal insurance are deductible (combined personal-insurance cap: 1/5 of chargeable income) ·
+  New Art. 14Β deductions with hard family-income limits ·
+  Expat exemptions reduce income tax only, not SIC/GeSY.
+  Self-employed SIC uses your declared income (statutory minimum insurable amounts per occupation category are not modelled).
+  Sources: Ν.244(Ι)/2025, Cyprus Tax Department reform FAQ (11.05.2026), PwC Cyprus Tax Summaries 2026. <b>This is a calculator, not tax advice — confirm with your accountant.</b>
+</div>
+
+<script>
+// ===================== CORE (kept in sync with python/cypertax.py) =====================
+const BRACKETS = [
+  [0,     22000, 0.00],
+  [22000, 32000, 0.20],
+  [32000, 42000, 0.25],
+  [42000, 72000, 0.30],
+  [72000, Infinity, 0.35],
+];
+const SIC_RATE_EMPLOYEE = 0.088, SIC_RATE_SELF = 0.166, SIC_CAP = 68904;
+const GESY_RATE_EMPLOYEE = 0.0265, GESY_RATE_SELF = 0.04, GESY_CAP = 180000;
+const CHILD_STEPS = [1000, 1250, 1500]; // 3rd amount repeats
+const HOUSING_CAP = 2000, GREEN_CAP = 1000, HOMEINS_CAP = 500;
+const EXPAT = { none:[0,Infinity], e50:[0.50,Infinity], e25:[0.25,25000], e20:[0.20,8550] };
+
+function childDeduction(n, single){
+  let total = 0;
+  for (let i = 0; i < n; i++) total += CHILD_STEPS[Math.min(i, 2)];
+  return single ? total * 2 : total;
+}
+function familyLimit(children, livingAlone){
+  if (livingAlone) return 40000;
+  if (children >= 5) return 200000;
+  if (children >= 3) return 150000;
+  return 100000;
+}
+function pitByBands(taxable){
+  const rows = []; let tax = 0;
+  for (const [lo, hi, rate] of BRACKETS){
+    const amt = Math.max(0, Math.min(taxable, hi) - lo);
+    if (amt <= 0 && lo > 0) { rows.push([lo, hi, rate, 0, 0]); continue; }
+    const t = amt * rate;
+    rows.push([lo, hi, rate, amt, t]);
+    tax += t;
+  }
+  return {tax, rows};
+}
+function compute(inp){
+  const warns = [];
+  const gross = Math.max(0, inp.gross || 0);
+  const self = inp.emptype === 'self';
+  const sic  = (self ? SIC_RATE_SELF : SIC_RATE_EMPLOYEE) * Math.min(gross, SIC_CAP);
+  const gesy = (self ? GESY_RATE_SELF : GESY_RATE_EMPLOYEE) * Math.min(gross, GESY_CAP);
+
+  // expat exemption (income tax only; SIC/GeSY unaffected)
+  const [exRate, exCap] = EXPAT[inp.expat] || EXPAT.none;
+  let exempt = Math.min(gross * exRate, exCap);
+  if (inp.expat === 'e50' && gross <= 55000){ exempt = 0; warns.push('The 50% exemption requires pay above €55,000 — not applied.'); }
+
+  // Art. 14B deductions, with the hard family-income cliff
+  const famIncome = inp.famincome > 0 ? inp.famincome : gross;
+  const limit = familyLimit(inp.children, inp.livingAlone);
+  let d_children = childDeduction(inp.children, inp.singleparent);
+  let d_housing  = Math.min(inp.housing || 0, HOUSING_CAP);
+  let d_green    = Math.min(inp.green || 0, GREEN_CAP);
+  if (famIncome > limit){
+    if (d_children || d_housing || d_green)
+      warns.push('Family income €' + fmt(famIncome) + ' exceeds the €' + fmt(limit) + ' limit — child, housing and green deductions are lost (hard cut-off).');
+    d_children = d_housing = d_green = 0;
+  }
+  const d_homeins = Math.min(inp.homeins || 0, HOMEINS_CAP); // no income limit
+
+  // SIC+GeSY always deductible; life/provident within overall 1/5 of chargeable income
+  const chargeableBeforeIns = Math.max(0, gross - exempt - d_children - d_housing - d_green - d_homeins);
+  const insCap = chargeableBeforeIns / 5;
+  let d_ins = sic + gesy + (inp.lifeins || 0);
+  if (d_ins > insCap){
+    // SIC+GeSY are themselves within the cap in practice; clamp the voluntary part
+    const clamped = Math.max(sic + gesy, insCap);
+    if ((inp.lifeins || 0) > 0 && clamped < d_ins)
+      warns.push('Insurance deductions limited to 1/5 of chargeable income.');
+    d_ins = clamped;
+  }
+  const taxable = Math.max(0, chargeableBeforeIns - d_ins);
+  const {tax, rows} = pitByBands(taxable);
+  const net = gross - sic - gesy - tax;
+  return {gross, sic, gesy, exempt, d_children, d_housing, d_green, d_homeins,
+          d_ins_total: d_ins, taxable, tax, net, rows, warns,
+          effRate: gross > 0 ? (sic + gesy + tax) / gross : 0};
+}
+// ===================== /CORE =====================
+
+function fmt(v){ return (Math.round(v * 100) / 100).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function fmt0(v){ return v.toLocaleString('en-US'); }
+
+function render(){
+  const inp = {
+    emptype: document.getElementById('emptype').value,
+    gross: parseFloat(document.getElementById('gross').value) || 0,
+    children: parseInt(document.getElementById('children').value) || 0,
+    singleparent: document.getElementById('singleparent').checked,
+    housing: parseFloat(document.getElementById('housing').value) || 0,
+    green: parseFloat(document.getElementById('green').value) || 0,
+    homeins: parseFloat(document.getElementById('homeins').value) || 0,
+    famincome: parseFloat(document.getElementById('famincome').value) || 0,
+    livingAlone: document.getElementById('livingalone').checked,
+    expat: document.getElementById('expat').value,
+    lifeins: parseFloat(document.getElementById('lifeins').value) || 0,
+  };
+  const r = compute(inp);
+  const cards = [
+    ['Net per year', fmt(r.net) + ' €', 'big'],
+    ['Net per month (÷12)', fmt(r.net/12) + ' €', 'big'],
+    ['Income tax', fmt(r.tax) + ' €', ''],
+    ['Social insurance', fmt(r.sic) + ' €', ''],
+    ['GeSY', fmt(r.gesy) + ' €', ''],
+    ['Taxable income', fmt(r.taxable) + ' €', ''],
+    ['Total burden', fmt(r.effRate*100) + ' %', ''],
+  ];
+  document.getElementById('cards').innerHTML = cards.map(c =>
+    '<div class="card '+c[2]+'"><div class="lbl">'+c[0]+'</div><div class="val">'+c[1]+'</div></div>').join('');
+  document.getElementById('warns').innerHTML = r.warns.map(w=>'<div class="warn">⚠ '+w+'</div>').join('');
+  document.querySelector('#bands tbody').innerHTML = r.rows.map(([lo,hi,rate,amt,t]) =>
+    '<tr><td>'+fmt0(lo)+' – '+(hi===Infinity?'∞':fmt0(hi))+'</td><td>'+(rate*100)+'%</td><td>'+fmt(amt)+'</td><td>'+fmt(t)+'</td></tr>').join('');
+  const steps = [
+    ['Gross income', fmt(r.gross)],
+    ['− Expat exemption', fmt(r.exempt)],
+    ['− Children deduction', fmt(r.d_children)],
+    ['− Housing (cap €2,000)', fmt(r.d_housing)],
+    ['− Green/energy (cap €1,000)', fmt(r.d_green)],
+    ['− Home insurance (cap €500)', fmt(r.d_homeins)],
+    ['− SIC + GeSY + insurance (1/5 cap)', fmt(r.d_ins_total)],
+    ['= Taxable income', fmt(r.taxable)],
+    ['Income tax', fmt(r.tax)],
+    ['Net (gross − SIC − GeSY − tax)', fmt(r.net)],
+  ];
+  document.getElementById('steps').innerHTML = steps.map(s=>'<tr><td>'+s[0]+'</td><td>'+s[1]+' €</td></tr>').join('');
+}
+if (typeof document !== 'undefined' && document.getElementById('gross')){
+  document.querySelectorAll('input, select').forEach(el=>el.addEventListener('input', render));
+  render();
+}
+if (typeof module !== 'undefined' && module.exports){
+  module.exports = {compute, pitByBands, childDeduction, familyLimit, BRACKETS};
+}
+</script>
+</body>
+</html>
