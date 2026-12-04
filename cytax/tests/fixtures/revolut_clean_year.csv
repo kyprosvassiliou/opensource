@@ -1,0 +1,3 @@
+Symbol,Type,Quantity,Price,Value,Fees,Date
+BTC,Buy,0.0200,€50000.00,€1000.00,€0.00,"Jan 5, 2026, 10:00:00 AM"
+BTC,Sell,0.0100,€60000.00,€600.00,€1.00,"Jun 5, 2026, 2:15:00 PM"
