@@ -1,0 +1,1270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trading Statement Analyzer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2330; --border:#2d3646;
+    --text:#e6edf3; --muted:#8b98a9; --green:#3fb950; --red:#f85149;
+    --blue:#58a6ff; --amber:#d29922; --purple:#bc8cff;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{background:var(--bg); color:var(--text); font-family:'Segoe UI',system-ui,sans-serif; padding:24px; min-height:100vh;}
+  h1{font-size:22px; margin-bottom:4px;}
+  .sub{color:var(--muted); font-size:13px; margin-bottom:18px;}
+  .badges{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:16px;}
+  .badge{background:var(--panel2); border:1px solid var(--border); border-radius:20px; padding:3px 12px; font-size:12px; color:var(--muted);}
+  #dropzone{border:2px dashed var(--border); border-radius:12px; padding:36px; text-align:center; cursor:pointer; transition:.2s; background:var(--panel); margin-bottom:16px;}
+  #dropzone:hover, #dropzone.drag{border-color:var(--blue); background:#1a2536;}
+  #dropzone .big{font-size:16px; margin-bottom:6px;}
+  #dropzone .small{color:var(--muted); font-size:12.5px;}
+  #fileinput{display:none;}
+  .filelist{display:flex; flex-direction:column; gap:6px; margin-bottom:20px;}
+  .filerow{display:flex; align-items:center; gap:10px; background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:8px 14px; font-size:13px;}
+  .filerow .fmt{background:var(--panel2); border-radius:6px; padding:2px 8px; font-size:11.5px; color:var(--blue);}
+  .filerow .cnt{color:var(--muted); font-size:12px;}
+  .filerow .warn{color:var(--amber); font-size:12px;}
+  .filerow .err{color:var(--red); font-size:12px;}
+  .filerow button{margin-left:auto; background:none; border:1px solid var(--border); color:var(--muted); border-radius:6px; padding:2px 10px; cursor:pointer;}
+  .filerow button:hover{color:var(--red); border-color:var(--red);}
+  h2{font-size:15px; margin:22px 0 10px; color:var(--muted); text-transform:uppercase; letter-spacing:.06em;}
+  .cards{display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px;}
+  .card{background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:14px 16px;}
+  .card .lbl{font-size:11.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; margin-bottom:6px;}
+  .card .val{font-size:20px; font-weight:600; font-variant-numeric:tabular-nums;}
+  .card .sub2{font-size:11.5px; color:var(--muted); margin-top:4px;}
+  .pos{color:var(--green);} .neg{color:var(--red);}
+  .ccy-title{font-size:13px; color:var(--purple); margin:14px 0 8px; font-weight:600;}
+  .controls{display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:14px 0 10px;}
+  .chip{background:var(--panel2); border:1px solid var(--border); border-radius:20px; padding:4px 14px; font-size:12.5px; cursor:pointer; color:var(--muted);}
+  .chip.on{color:var(--text); border-color:var(--blue); background:#1a2c47;}
+  #search{background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:7px 12px; color:var(--text); font-size:13px; width:220px;}
+  .btn{background:var(--panel2); border:1px solid var(--border); border-radius:8px; padding:7px 14px; color:var(--text); font-size:12.5px; cursor:pointer;}
+  .btn:hover{border-color:var(--blue);}
+  .tblwrap{overflow-x:auto; border:1px solid var(--border); border-radius:10px; background:var(--panel);}
+  table{border-collapse:collapse; width:100%; font-size:12.5px; white-space:nowrap;}
+  th{background:var(--panel2); color:var(--muted); text-align:right; padding:9px 10px; cursor:pointer; user-select:none; position:sticky; top:0; font-weight:600;}
+  th:first-child, td:first-child{text-align:left;}
+  th:nth-child(2), td:nth-child(2){text-align:left;}
+  th.sorted{color:var(--blue);}
+  td{padding:7px 10px; border-top:1px solid #222a38; text-align:right; font-variant-numeric:tabular-nums;}
+  td.sym{font-weight:600; color:var(--blue);}
+  tr:hover td{background:#1a2130;}
+  .empty{color:var(--muted); padding:30px; text-align:center; font-size:13px;}
+  .note{color:var(--muted); font-size:11.5px; margin-top:8px; line-height:1.5;}
+  #skiplog{margin-top:10px; font-size:11.5px; color:var(--muted); max-height:140px; overflow-y:auto; background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:8px 12px; display:none;}
+</style>
+</head>
+<body>
+<h1>Trading Statement Analyzer</h1>
+<div class="sub">Import statement exports and see your real numbers — P&amp;L, fees, spreads, deposits, buy/sell breakdowns per instrument, and wallet transfers traced across platforms.</div>
+<div class="badges">
+  <span class="badge">Trading 212 (CSV)</span><span class="badge">eToro (XLSX account statement)</span>
+  <span class="badge">Revolut Invest &amp; Crypto (CSV)</span><span class="badge">Crypto.com App (CSV)</span>
+  <span class="badge">Coinbase (CSV)</span><span class="badge">Delta (CSV)</span>
+  <span class="badge">Ledger Live (CSV)</span><span class="badge">XRP Ledger wallet (CSV)</span>
+</div>
+
+<div id="dropzone">
+  <div class="big">Drop statement files here or click to browse</div>
+  <div class="small">CSV / XLSX &middot; multiple files at once &middot; format is auto-detected &middot; everything stays on your computer (nothing is uploaded) &middot; loaded statements are remembered in this browser</div>
+  <input type="file" id="fileinput" multiple accept=".csv,.xlsx,.xls">
+</div>
+<div class="filelist" id="filelist"></div>
+<button class="btn" id="clearsaved" style="display:none;margin-bottom:10px">Remove all files &amp; clear saved data</button>
+<div id="skiplog"></div>
+
+<div id="results" style="display:none">
+  <div id="platformchips" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:2px;"></div>
+  <h2>Account Overview</h2>
+  <div id="overview"></div>
+  <div id="fxbar" class="note" style="display:none"></div>
+
+  <div id="xfersection" style="display:none">
+    <h2 style="display:flex;align-items:center;gap:12px">Wallet Transfers (traced across platforms)
+      <button class="btn" id="xfertoggle" style="text-transform:none;letter-spacing:0;padding:3px 10px">Hide</button></h2>
+    <div id="xfersummary" class="note" style="margin:0 0 8px"></div>
+    <div class="tblwrap" id="xferwrap"><table id="xfertable">
+      <thead><tr><th>Date</th><th>Asset</th><th>From</th><th>To</th><th>Qty sent</th><th>Qty received</th><th>Network fee (units)</th><th>Cost carried</th><th>Status</th></tr></thead>
+      <tbody></tbody></table></div>
+    <div class="note" id="xfernote">Matched transfers move coins between your wallets at their <b>original cost</b>: the sending platform books <b>no loss</b>, and the receiving platform does <b>not</b> treat them as a new purchase at that day's market price — your true average cost follows the coins. Matching rule: same coin, opposite direction on different platforms, received amount within 10% of sent (network fee), within 4 days. Unmatched legs usually mean the other side's statement isn't loaded — add it and they'll pair up.</div>
+  </div>
+
+  <h2>Per Instrument</h2>
+  <div class="controls">
+    <input id="search" placeholder="Search symbol...">
+    <button class="btn" id="exportbtn">Export table to CSV</button>
+  </div>
+  <div class="tblwrap"><table id="symtable"><thead></thead><tbody></tbody></table></div>
+  <div class="note">
+    <b>Avg Cost (holdings)</b> uses the weighted-average cost method on remaining units, including coins that arrived via wallet transfers at their carried cost. <b>Realized P&amp;L</b> uses the platform's own figure when the statement provides one (Trading 212 "Result", eToro "Profit"), otherwise it is computed from average cost — wallet transfers never generate P&amp;L.
+    Coinbase reports fees and spread as a single combined column — it is counted under Fees. Values are shown in each statement's own currency; totals are grouped per currency and never mixed.
+  </div>
+</div>
+
+<script>
+// ============================ CORE LOGIC START ============================
+function num(v){
+  if (v === null || v === undefined) return null;
+  if (typeof v === 'number') return isFinite(v) ? v : null;
+  let s = String(v).trim();
+  if (!s) return null;
+  let neg = false;
+  if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1,-1); }
+  s = s.replace(/[^0-9.,\-]/g, '');
+  if (!s) return null;
+  // handle thousand separators: if both , and . present, the last one is decimal
+  const lastC = s.lastIndexOf(','), lastD = s.lastIndexOf('.');
+  if (lastC > -1 && lastD > -1) {
+    if (lastC > lastD) s = s.replace(/\./g,'').replace(',', '.');
+    else s = s.replace(/,/g,'');
+  } else if (lastC > -1) {
+    // comma only: decimal if followed by 1-2 digits at end, else thousands
+    if (/,\d{1,2}$/.test(s)) s = s.replace(',', '.');
+    else s = s.replace(/,/g,'');
+  }
+  const n = parseFloat(s);
+  if (!isFinite(n)) return null;
+  return neg ? -n : n;
+}
+
+function parseDate(v){
+  if (v === null || v === undefined || v === '') return null;
+  if (v instanceof Date) return v.getTime();
+  if (typeof v === 'number') { // Excel serial date
+    return Math.round((v - 25569) * 86400 * 1000);
+  }
+  const s = String(v).trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})[T ]?(\d{2})?:?(\d{2})?:?(\d{2})?/);
+  if (m) return Date.UTC(+m[1], +m[2]-1, +m[3], +(m[4]||0), +(m[5]||0), +(m[6]||0));
+  m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})\s*(\d{2})?:?(\d{2})?:?(\d{2})?/);
+  if (m) { // assume dd/mm/yyyy (eToro, EU exports)
+    let d = +m[1], mo = +m[2];
+    if (mo > 12 && d <= 12) { const t = d; d = mo; mo = t; }
+    return Date.UTC(+m[3], mo-1, d, +(m[4]||0), +(m[5]||0), +(m[6]||0));
+  }
+  const t = Date.parse(s);
+  return isNaN(t) ? null : t;
+}
+
+function normHeader(h){ return String(h||'').trim().toLowerCase().replace(/\s+/g,' '); }
+
+const FIAT_RE = /^(EUR|USD|GBP|CHF|JPY|AUD|CAD|NZD|SEK|NOK|DKK|PLN|CZK|HUF|RON|BGN|TRY|CYP|GBX)$/i;
+
+function headerIndex(headers){
+  const map = {};
+  headers.forEach((h,i)=>{ map[normHeader(h)] = i; });
+  return map;
+}
+
+function detectFormat(headers){
+  const hs = headers.map(normHeader);
+  const has = (...keys) => keys.every(k => hs.some(h => h.includes(k)));
+  if (has('action','ticker','no. of shares')) return 't212';
+  if (has('transaction kind','native amount')) return 'cryptocom';
+  if (has('transaction type','asset','quantity transacted')) return 'coinbase';
+  if (has('base amount','base currency','quote currency')) return 'delta';
+  if (has('ticker','type','quantity','price per share')) return 'revolut';
+  if (has('total amount','ticker','type')) return 'revolut';
+  if (has('type','product','started date','fiat amount')) return 'revolut-crypto';
+  if (has('symbol','type','quantity','price','value')) return 'revolut-crypto2';
+  if (has('type','details','amount','realized equity')) return 'etoro-activity';
+  if (has('action','open rate','close rate','profit')) return 'etoro-closed';
+  if (has('direction','asset','quantity','tx_hash')) return 'xrpledger';
+  if (has('operation date','operation type','currency ticker')) return 'ledgerlive';
+  return null;
+}
+
+// Normalized transaction:
+// {platform, date, type, symbol, qty, price, value, fee, spread, pnl, currency}
+// type: buy | sell | deposit | withdrawal | fee | dividend | interest | transfer_out | transfer_in
+
+function sumFeeColumns(row, idx, patterns){
+  let total = 0;
+  for (const h in idx){
+    if (patterns.some(p => h.includes(p))){
+      const v = num(row[idx[h]]);
+      if (v) total += Math.abs(v);
+    }
+  }
+  return total;
+}
+
+function parseT212(rows, headers){
+  const idx = headerIndex(headers);
+  // exact match first, then contains (handles "Time (UTC)" vs "Time" etc.)
+  const g = (row,k) => {
+    if (idx[k] !== undefined) return row[idx[k]];
+    for (const h in idx){ if (h.startsWith(k)) return row[idx[h]]; }
+    return undefined;
+  };
+  const out = [], skipped = [];
+  const feePat = ['fee','charge','stamp duty','tax'];
+  for (const row of rows){
+    const action = normHeader(g(row,'action'));
+    if (!action) continue;
+    const t = {
+      platform:'Trading 212', date: parseDate(g(row,'time')),
+      symbol: String(g(row,'ticker')||'').trim() || null,
+      qty: num(g(row,'no. of shares')), price: num(g(row,'price / share')),
+      value: Math.abs(num(g(row,'total')) ?? 0),
+      fee: sumFeeColumns(row, idx, feePat), spread: 0,
+      pnl: null, currency: String(g(row,'currency (total)')||'').trim() || 'EUR'
+    };
+    // Result column = realized P&L (in account currency) on closing trades
+    const res = num(g(row,'result'));
+    if (action.includes('buy')) { t.type='buy'; }
+    else if (action.includes('sell')) { t.type='sell'; t.pnl = res; }
+    else if (action.includes('deposit')) { t.type='deposit'; }
+    else if (action.includes('withdraw')) { t.type='withdrawal'; }
+    else if (action.includes('dividend')) { t.type='dividend'; }
+    else if (action.includes('interest')) { t.type='interest'; }
+    else if (action.includes('currency conversion')) { t.type='fee'; t.value=0; } // keep the conversion fee only
+    else { skipped.push(action); continue; }
+    if ((t.type==='buy'||t.type==='sell') && t.price===null && t.qty && t.value) t.price = t.value/t.qty;
+    out.push(t);
+  }
+  return {txns: out, skipped};
+}
+
+function parseRevolut(rows, headers){
+  const idx = headerIndex(headers);
+  const g = (row,k) => { const i = idx[k]; return i === undefined ? undefined : row[i]; };
+  const out = [], skipped = [];
+  for (const row of rows){
+    const type = normHeader(g(row,'type'));
+    if (!type) continue;
+    const t = {
+      platform:'Revolut', date: parseDate(g(row,'date')),
+      symbol: String(g(row,'ticker')||'').trim() || null,
+      qty: num(g(row,'quantity')), price: num(g(row,'price per share')),
+      value: Math.abs(num(g(row,'total amount')) ?? 0),
+      fee: 0, spread: 0, pnl: null,
+      currency: String(g(row,'currency')||'').trim() || 'USD'
+    };
+    if (type.includes('buy')) t.type='buy';
+    else if (type.includes('sell')) t.type='sell';
+    else if (type.includes('top-up') || type.includes('top up')) t.type='deposit';
+    else if (type.includes('withdraw')) t.type='withdrawal';
+    else if (type.includes('dividend')) t.type='dividend';
+    else if (type.includes('fee')) { t.type='fee'; t.fee = t.value; t.value = 0; }
+    else { skipped.push(type); continue; }
+    if ((t.type==='buy'||t.type==='sell') && t.price===null && t.qty && t.value) t.price = t.value/t.qty;
+    out.push(t);
+  }
+  return {txns: out, skipped};
+}
+
+function parseRevolutCrypto(rows, headers){
+  const idx = headerIndex(headers);
+  const g = (row,k) => { const i = idx[k]; return i === undefined ? undefined : row[i]; };
+  const out = [], skipped = [];
+  for (const row of rows){
+    const type = normHeader(g(row,'type'));
+    const state = normHeader(g(row,'state')||'completed');
+    if (!type || (state && state !== 'completed')) continue;
+    const desc = String(g(row,'description')||'');
+    const amount = num(g(row,'amount'));
+    const fiat = Math.abs(num(g(row,'fiat amount')) ?? 0);
+    const fiatInc = Math.abs(num(g(row,'fiat amount (inc. fees)')) ?? 0);
+    const t = {
+      platform:'Revolut', date: parseDate(g(row,'completed date') ?? g(row,'started date')),
+      symbol: String(g(row,'currency')||'').trim() || null,
+      qty: amount === null ? null : Math.abs(amount), price: null,
+      value: fiat || fiatInc, fee: Math.abs(num(g(row,'fee')) ?? 0), spread: 0, pnl: null,
+      currency: String(g(row,'base currency')||'').trim() || 'EUR'
+    };
+    if (type === 'exchange'){
+      if (/exchanged to/i.test(desc) && amount !== null && amount < 0) t.type = 'sell';
+      else t.type = amount !== null && amount >= 0 ? 'buy' : 'sell';
+    }
+    else if (type === 'topup' || type.includes('top up') || type.includes('top-up')) t.type='deposit';
+    else if (type.includes('transfer'))
+      t.type = (amount !== null && amount < 0) ? 'transfer_out' : 'transfer_in';
+    else if (type.includes('withdraw'))
+      // withdrawal of a crypto asset to another wallet = transfer, of fiat = cash withdrawal
+      t.type = (t.symbol && t.symbol !== t.currency) ? 'transfer_out' : 'withdrawal';
+    else if (type.includes('fee')) { t.type='fee'; }
+    else { skipped.push(type); continue; }
+    if ((t.type==='buy'||t.type==='sell') && t.qty && t.value) t.price = t.value/t.qty;
+    out.push(t);
+  }
+  return {txns: out, skipped};
+}
+
+// On-chain XRP wallet export: timestamp_utc, direction, asset, quantity, fee_xrp, tx_hash
+function parseXrpLedger(rows, headers){
+  const idx = headerIndex(headers);
+  const g = (row,k) => { const i = idx[k]; return i === undefined ? undefined : row[i]; };
+  const out = [], skipped = [];
+  for (const row of rows){
+    const dir = normHeader(g(row,'direction'));
+    if (!dir) continue;
+    const t = {
+      platform:'XRP Ledger', date: parseDate(g(row,'timestamp_utc')),
+      symbol: String(g(row,'asset')||'XRP').trim().toUpperCase() || 'XRP',
+      qty: Math.abs(num(g(row,'quantity')) ?? 0) || null,
+      price: null, value: 0, fee: 0, spread: 0, pnl: null, currency: 'EUR'
+    };
+    if (dir === 'in') t.type = 'transfer_in';
+    else if (dir === 'out') t.type = 'transfer_out';
+    else { skipped.push(dir); continue; }
+    out.push(t);
+  }
+  return {txns: out, skipped};
+}
+
+// Ledger Live export: Operation Date, Currency Ticker, Operation Type, Operation Amount, Operation Fees, ...
+function parseLedgerLive(rows, headers){
+  const idx = headerIndex(headers);
+  const g = (row,k) => {
+    if (idx[k] !== undefined) return row[idx[k]];
+    for (const h in idx){ if (h.includes(k)) return row[idx[h]]; }
+    return undefined;
+  };
+  const out = [], skipped = [];
+  for (const row of rows){
+    const type = normHeader(g(row,'operation type'));
+    if (!type) continue;
+    const t = {
+      platform:'Ledger', date: parseDate(g(row,'operation date')),
+      symbol: String(g(row,'currency ticker')||'').trim().toUpperCase() || null,
+      qty: Math.abs(num(g(row,'operation amount')) ?? 0) || null,
+      price: null,
+      value: Math.abs(num(g(row,'countervalue at operation date')) ?? 0),
+      fee: 0, spread: 0, pnl: null,
+      currency: String(g(row,'countervalue ticker')||'').trim().toUpperCase() || 'EUR'
+    };
+    if (type === 'in') t.type = 'transfer_in';
+    else if (type === 'out') t.type = 'transfer_out';
+    else if (['reward','staking reward','stake','delegate','undelegate','reward_payout'].some(k=>type.includes(k)) && type.includes('reward')) t.type = 'interest';
+    else { skipped.push(type); continue; } // FEES, STAKE, DELEGATE, OPT_IN...
+    if (t.qty && t.value) t.price = t.value/t.qty;
+    out.push(t);
+  }
+  return {txns: out, skipped};
+}
+
+function currencyFromSymbol(s){
+  s = String(s||'');
+  if (s.includes('€')) return 'EUR';
+  if (s.includes('£')) return 'GBP';
+  if (s.includes('$')) return 'USD';
+  return null;
+}
+
+// Newer Revolut crypto statement: Symbol, Type, Quantity, Price, Value, Fees, Date
+function parseRevolutCrypto2(rows, headers){
+  const idx = headerIndex(headers);
+  const g = (row,k) => { const i = idx[k]; return i === undefined ? undefined : row[i]; };
+  const out = [], skipped = [];
+  for (const row of rows){
+    const type = normHeader(g(row,'type'));
+    if (!type) continue;
+    const rawPrice = g(row,'price'), rawValue = g(row,'value');
+    const ccy = currencyFromSymbol(rawValue) || currencyFromSymbol(rawPrice) || 'EUR';
+    const t = {
+      platform:'Revolut', date: parseDate(g(row,'date')),
+      symbol: String(g(row,'symbol')||'').trim() || null,
+      qty: Math.abs(num(g(row,'quantity')) ?? 0) || null,
+      price: num(rawPrice),
+      value: Math.abs(num(rawValue) ?? 0),
+      fee: Math.abs(num(g(row,'fees')) ?? 0), spread: 0, pnl: null, currency: ccy
+    };
+    if (type.includes('buy')) t.type='buy';
+    else if (type.includes('sell') || type.includes('payment')) t.type='sell'; // paying with crypto = disposal
+    else if (type.includes('send') || type.includes('withdraw')) t.type='transfer_out';
+    else if (type.includes('receive')) t.type='transfer_in';
+    else if (type.includes('reward') || type.includes('staking reward') || type.includes('learn')) t.type='interest';
+    else if (type.includes('transfer')){
+      const q = num(g(row,'quantity'));
+      t.type = (q !== null && q < 0) ? 'transfer_out' : 'transfer_in';
+    }
+    else { skipped.push(type); continue; }
+    if ((t.type==='buy'||t.type==='sell') && t.price===null && t.qty && t.value) t.price = t.value/t.qty;
+    out.push(t);
+  }
+  return {txns: out, skipped};
+}
+
+function parseCryptoCom(rows, headers){
+  const idx = headerIndex(headers);
+  const g = (row,k) => { const i = idx[k]; return i === undefined ? undefined : row[i]; };
+  const out = [], skipped = [];
+  for (const row of rows){
+    const kind = normHeader(g(row,'transaction kind'));
+    if (!kind) continue;
+    const cur = String(g(row,'currency')||'').trim();
+    const toCur = String(g(row,'to currency')||'').trim();
+    const amt = num(g(row,'amount'));
+    const toAmt = num(g(row,'to amount'));
+    const native = Math.abs(num(g(row,'native amount')) ?? 0);
+    const nativeCur = String(g(row,'native currency')||'').trim() || 'EUR';
+    const date = parseDate(g(row,'timestamp (utc)'));
+    const mk = (type, symbol, qty) => ({
+      platform:'Crypto.com', date, type, symbol,
+      qty: qty === null ? null : Math.abs(qty),
+      price: (qty && native) ? native/Math.abs(qty) : null,
+      value: native, fee: 0, spread: 0, pnl: null, currency: nativeCur
+    });
+    if (['crypto_purchase','viban_purchase','recurring_buy_order','dust_conversion_credited','crypto_payment_refund'].includes(kind)){
+      out.push(mk('buy', toCur || cur, toAmt !== null ? toAmt : amt));
+    } else if (['crypto_viban_exchange','crypto_to_van_sell_order','card_top_up','dust_conversion_debited','crypto_payment'].includes(kind)){
+      out.push(mk('sell', cur, amt));
+    } else if (kind === 'crypto_exchange'){
+      out.push(mk('sell', cur, amt));
+      out.push(mk('buy', toCur, toAmt));
+    } else if (kind === 'viban_deposit' || kind.includes('fiat_deposit')){
+      out.push(mk('deposit', null, null));
+    } else if (kind === 'viban_withdrawal' || kind.includes('fiat_withdraw')){
+      out.push(mk('withdrawal', null, null));
+    } else if (kind.includes('earn_interest') || (kind.includes('reward') && !kind.includes('reverted')) ||
+               kind === 'referral_bonus' || kind === 'referral_gift' || kind.includes('cashback') ||
+               kind === 'reimbursement'){
+      out.push(mk('interest', cur, amt));
+    } else if (kind === 'crypto_withdrawal'){
+      out.push(mk('transfer_out', cur, amt));
+    } else if (kind === 'crypto_deposit'){
+      out.push(mk('transfer_in', cur, amt));
+    } else if (kind === 'crypto_transfer'){
+      // send/receive between Crypto.com users or own wallets
+      out.push(mk(amt !== null && amt < 0 ? 'transfer_out' : 'transfer_in', cur, amt));
+    } else { skipped.push(kind); }
+  }
+  return {txns: out, skipped};
+}
+
+function parseCoinbase(rows, headers){
+  const idx = headerIndex(headers);
+  const g = (row,keys) => {
+    for (const k of keys){ if (idx[k] !== undefined) return row[idx[k]]; }
+    // fuzzy: contains
+    for (const h in idx){ if (keys.some(k=>h.includes(k))) return row[idx[h]]; }
+    return undefined;
+  };
+  const out = [], skipped = [];
+  for (const row of rows){
+    const type = normHeader(g(row,['transaction type']));
+    if (!type) continue;
+    const t = {
+      platform:'Coinbase', date: parseDate(g(row,['timestamp'])),
+      symbol: String(g(row,['asset'])||'').trim() || null,
+      qty: Math.abs(num(g(row,['quantity transacted'])) ?? 0),
+      price: num(g(row,['spot price at transaction','price at transaction'])),
+      value: Math.abs(num(g(row,['subtotal'])) ?? 0),
+      fee: Math.abs(num(g(row,['fees and/or spread','fees'])) ?? 0),
+      spread: 0, pnl: null,
+      currency: String(g(row,['spot price currency','price currency'])||'').trim() || 'EUR'
+    };
+    if (type.includes('buy')) t.type='buy';
+    else if (type.includes('sell')) t.type='sell';
+    else if (type === 'deposit' || type.includes('exchange deposit')) t.type='deposit';
+    else if (type === 'withdrawal' || type.includes('exchange withdrawal')) t.type='withdrawal';
+    else if (type.includes('convert')) t.type='sell'; // converted away from Asset
+    else if (type.includes('staking') || type.includes('earn') || type.includes('reward')) t.type='interest';
+    else if (type === 'send') t.type='transfer_out';
+    else if (type === 'receive') t.type='transfer_in';
+    else { skipped.push(type); continue; }
+    if (!t.value && t.qty && t.price) t.value = t.qty * t.price;
+    if ((t.type==='buy'||t.type==='sell') && t.price===null && t.qty && t.value) t.price = t.value/t.qty;
+    out.push(t);
+  }
+  return {txns: out, skipped};
+}
+
+function parseDelta(rows, headers){
+  const idx = headerIndex(headers);
+  const g = (row,k) => {
+    if (idx[k] !== undefined) return row[idx[k]];
+    for (const h in idx){ if (h.includes(k)) return row[idx[h]]; }
+    return undefined;
+  };
+  const out = [], skipped = [];
+  for (const row of rows){
+    const type = normHeader(g(row,'type') ?? g(row,'way'));
+    if (!type) continue;
+    const baseAmt = Math.abs(num(g(row,'base amount')) ?? 0);
+    const baseCur = String(g(row,'base currency')||'').trim();
+    const quoteAmt = Math.abs(num(g(row,'quote amount')) ?? 0);
+    const quoteCur = String(g(row,'quote currency')||'').trim();
+    const t = {
+      platform:'Delta', date: parseDate(g(row,'date')),
+      symbol: baseCur || null, qty: baseAmt || null,
+      price: (baseAmt && quoteAmt) ? quoteAmt/baseAmt : null,
+      value: quoteAmt, fee: Math.abs(num(g(row,'fee')) ?? 0),
+      spread: 0, pnl: null, currency: quoteCur || 'EUR'
+    };
+    const isFiat = FIAT_RE.test(baseCur);
+    if (type.includes('buy')) t.type='buy';
+    else if (type.includes('sell')) t.type='sell';
+    else if (type.includes('deposit')){
+      if (!isFiat && baseCur) t.type='transfer_in';
+      else { t.type='deposit'; t.value = quoteAmt || baseAmt; t.symbol=null; t.qty=null; }
+    }
+    else if (type.includes('withdraw')){
+      if (!isFiat && baseCur) t.type='transfer_out';
+      else { t.type='withdrawal'; t.value = quoteAmt || baseAmt; t.symbol=null; t.qty=null; }
+    }
+    else if (type.includes('transfer')){
+      const sentTo = String(g(row,'sent to')||'').trim();
+      t.type = sentTo ? 'transfer_out' : 'transfer_in';
+    }
+    else { skipped.push(type); continue; }
+    out.push(t);
+  }
+  return {txns: out, skipped};
+}
+
+function etoroSymbol(s){
+  // "Buy AAPL/Apple Inc" -> AAPL ; "AAPL/USD" -> AAPL
+  s = String(s||'').replace(/^(buy|sell)\s+/i,'').trim();
+  const slash = s.indexOf('/');
+  return (slash > -1 ? s.slice(0,slash) : s).trim() || null;
+}
+
+function parseEtoroClosed(rows, headers){
+  const idx = headerIndex(headers);
+  const g = (row,k) => {
+    if (idx[k] !== undefined) return row[idx[k]];
+    for (const h in idx){ if (h.includes(k)) return row[idx[h]]; }
+    return undefined;
+  };
+  const out = [], skipped = [];
+  const posIds = new Set();
+  for (const row of rows){
+    const action = String(g(row,'action')||'').trim();
+    if (!action) continue;
+    const isShort = /^sell/i.test(action);
+    const sym = etoroSymbol(action);
+    const units = Math.abs(num(g(row,'units')) ?? 0);
+    const amount = Math.abs(num(g(row,'amount')) ?? 0); // invested USD
+    const openRate = num(g(row,'open rate'));
+    const closeRate = num(g(row,'close rate'));
+    const profit = num(g(row,'profit'));
+    const spread = Math.abs(num(g(row,'spread')) ?? 0);
+    const openDate = parseDate(g(row,'open date'));
+    const closeDate = parseDate(g(row,'close date'));
+    const pid = String(g(row,'position id')||'').trim();
+    if (pid) posIds.add(pid);
+    const base = {platform:'eToro', symbol:sym, fee:0, pnl:null, currency:'USD'};
+    // opening leg
+    out.push(Object.assign({}, base, {
+      date: openDate, type: isShort ? 'sell' : 'buy',
+      qty: units, price: openRate, value: amount, spread: spread
+    }));
+    // closing leg (carries realized P&L).
+    // value = invested amount + profit (cash returned). NOT units*closeRate:
+    // for leveraged CFDs that would be the leveraged notional (and in the quote
+    // currency for forex pairs), which inflates sell totals absurdly.
+    // For unleveraged positions amount+profit equals units*closeRate anyway.
+    out.push(Object.assign({}, base, {
+      date: closeDate, type: isShort ? 'buy' : 'sell',
+      qty: units, price: closeRate,
+      value: Math.max(0, amount + (profit ?? 0)),
+      spread: 0, pnl: profit
+    }));
+  }
+  return {txns: out, skipped, posIds};
+}
+
+function parseEtoroActivity(rows, headers, closedPosIds){
+  const idx = headerIndex(headers);
+  const g = (row,k) => {
+    if (idx[k] !== undefined) return row[idx[k]];
+    for (const h in idx){ if (h.includes(k)) return row[idx[h]]; }
+    return undefined;
+  };
+  const out = [], skipped = [];
+  for (const row of rows){
+    const type = normHeader(g(row,'type'));
+    if (!type) continue;
+    const amount = Math.abs(num(g(row,'amount')) ?? 0);
+    const date = parseDate(g(row,'date'));
+    const details = g(row,'details');
+    const pid = String(g(row,'position id')||'').trim();
+    const units = Math.abs(num(g(row,'units')) ?? 0);
+    const base = {platform:'eToro', date, symbol:null, qty:null, price:null,
+                  value:amount, fee:0, spread:0, pnl:null, currency:'USD'};
+    if (type === 'deposit') out.push(Object.assign(base,{type:'deposit'}));
+    else if (type.includes('withdraw') && type.includes('fee')) out.push(Object.assign(base,{type:'fee', fee:amount, value:0}));
+    else if (type.includes('withdraw')) out.push(Object.assign(base,{type:'withdrawal'}));
+    else if (type === 'open position'){
+      // only count positions still open (closed ones come from Closed Positions sheet)
+      if (closedPosIds && pid && closedPosIds.has(pid)) continue;
+      const sym = etoroSymbol(details);
+      out.push(Object.assign(base,{type:'buy', symbol:sym, qty:units||null,
+        price:(units&&amount)?amount/units:null}));
+    }
+    else if (type.includes('position closed') || type.includes('profit/loss')) continue; // handled via Closed Positions
+    else if (type.includes('dividend')) out.push(Object.assign(base,{type:'dividend', symbol:etoroSymbol(details)}));
+    else if (type.includes('transfer to crypto wallet'))
+      out.push(Object.assign(base,{type:'transfer_out', symbol:etoroSymbol(details), qty:units||null}));
+    else if (type.includes('interest') || type === 'airdrop' || type.includes('staking') || type.includes('refund'))
+      out.push(Object.assign(base,{type:'interest', symbol:etoroSymbol(details)}));
+    else if (type.includes('fee') || type.includes('sdrt') || type === 'commission') out.push(Object.assign(base,{type:'fee', fee:amount, value:0}));
+    else skipped.push(type);
+  }
+  return {txns: out, skipped};
+}
+
+// Match transfer_out legs on one platform with transfer_in legs on another:
+// same coin, received qty within 10% of sent qty (network fee), within 4 days.
+function matchTransfers(allTxns){
+  const outs = allTxns.filter(t=>t.type==='transfer_out' && t.symbol).sort((a,b)=>(a.date||0)-(b.date||0));
+  const ins  = allTxns.filter(t=>t.type==='transfer_in'  && t.symbol);
+  const WINDOW = 96*3600*1000; // 4 days
+  const pairs = [];
+  for (const o of outs){
+    let best = null, bestGap = Infinity;
+    for (const inn of ins){
+      if (inn._pair || inn.platform === o.platform || inn.symbol !== o.symbol) continue;
+      if (o.qty === null || inn.qty === null) continue;
+      if (inn.qty > o.qty * 1.0001) continue;   // can't receive more than was sent
+      if (inn.qty < o.qty * 0.90) continue;     // allow up to 10% lost to network fee
+      const gap = Math.abs((inn.date||0)-(o.date||0));
+      if (gap <= WINDOW && gap < bestGap){ best = inn; bestGap = gap; }
+    }
+    if (best){
+      const p = {out:o, in:best, carried:null, carriedCcy:o.currency, ccyMismatch:false};
+      o._pair = p; best._pair = p; pairs.push(p);
+      // make sure the outgoing leg is processed before the incoming leg
+      if ((best.date||0) <= (o.date||0)) best._sortDate = (o.date||0) + 1;
+    }
+  }
+  return pairs;
+}
+
+function computeStats(allTxns){
+  // reset matching flags (computeStats may run repeatedly on the same objects)
+  for (const t of allTxns){ delete t._pair; delete t._sortDate; delete t._unmatchedCost; }
+  const pairs = matchTransfers(allTxns);
+  const acct = {};   // key: platform|currency
+  const syms = {};   // key: platform|symbol|currency
+  const sorted = allTxns.slice().sort((a,b)=>((a._sortDate??a.date)||0)-((b._sortDate??b.date)||0));
+  for (const t of sorted){
+    const ak = t.platform + '|' + t.currency;
+    if (!acct[ak]) acct[ak] = {platform:t.platform, currency:t.currency, deposits:0, withdrawals:0,
+      fees:0, spreads:0, dividends:0, interest:0, buyValue:0, sellValue:0, buyCount:0, sellCount:0,
+      realized:0, hasRealized:false, computedRealized:0};
+    const a = acct[ak];
+    a.fees += t.fee || 0;
+    a.spreads += t.spread || 0;
+    if (t.type==='deposit') a.deposits += t.value;
+    else if (t.type==='withdrawal') a.withdrawals += t.value;
+    else if (t.type==='dividend') a.dividends += t.value;
+    else if (t.type==='interest') a.interest += t.value;
+    else if (t.type==='buy'){ a.buyValue += t.value; a.buyCount++; }
+    else if (t.type==='sell'){ a.sellValue += t.value; a.sellCount++; }
+
+    if ((t.type==='buy'||t.type==='sell'||t.type==='transfer_out'||t.type==='transfer_in') && t.symbol){
+      const sk = t.platform + '|' + t.symbol + '|' + t.currency;
+      if (!syms[sk]) syms[sk] = {platform:t.platform, symbol:t.symbol, currency:t.currency,
+        buyCount:0, buyQty:0, buyValue:0, minBuy:null, maxBuy:null,
+        sellCount:0, sellQty:0, sellValue:0, minSell:null, maxSell:null,
+        fees:0, spreads:0, providedPnl:0, hasProvided:false, computedPnl:0,
+        holdQty:0, holdCost:0};
+      const s = syms[sk];
+      s.fees += t.fee || 0;
+      s.spreads += t.spread || 0;
+      const q = t.qty || 0, p = t.price;
+      // provided realized P&L can arrive on either leg (short positions close with a buy)
+      if (t.pnl !== null && t.pnl !== undefined){
+        s.providedPnl += t.pnl; s.hasProvided = true;
+        a.realized += t.pnl; a.hasRealized = true;
+      }
+      if (t.type==='buy'){
+        s.buyCount++; s.buyQty += q; s.buyValue += t.value;
+        if (p !== null){ if (s.minBuy===null||p<s.minBuy) s.minBuy=p; if (s.maxBuy===null||p>s.maxBuy) s.maxBuy=p; }
+        s.holdQty += q; s.holdCost += t.value;
+      } else if (t.type==='sell'){
+        s.sellCount++; s.sellQty += q; s.sellValue += t.value;
+        if (p !== null){ if (s.minSell===null||p<s.minSell) s.minSell=p; if (s.maxSell===null||p>s.maxSell) s.maxSell=p; }
+        // avg-cost realized
+        if (s.holdQty > 1e-12){
+          const avgCost = s.holdCost / s.holdQty;
+          const matched = Math.min(q, s.holdQty);
+          const costOut = avgCost * matched;
+          if (t.value) s.computedPnl += (t.value * (matched / (q||matched))) - costOut;
+          s.holdQty -= matched; s.holdCost -= costOut;
+          if (s.holdQty < 1e-9){ s.holdQty = 0; s.holdCost = 0; }
+        }
+      } else if (t.type==='transfer_out'){
+        // units leave this wallet at their average cost — NOT a sale, no P&L booked
+        let costOut = 0;
+        if (s.holdQty > 1e-12){
+          const avgCost = s.holdCost / s.holdQty;
+          const matched = Math.min(q, s.holdQty);
+          costOut = avgCost * matched;
+          s.holdQty -= matched; s.holdCost -= costOut;
+          if (s.holdQty < 1e-9){ s.holdQty = 0; s.holdCost = 0; }
+        }
+        if (t._pair) t._pair.carried = costOut;
+        else t._unmatchedCost = costOut;
+      } else if (t.type==='transfer_in'){
+        // units arrive carrying their original cost from the source wallet
+        let costIn;
+        if (t._pair && t._pair.carried !== null){
+          costIn = t._pair.carried;
+          if (t._pair.carriedCcy !== t.currency) t._pair.ccyMismatch = true;
+        } else {
+          costIn = t.value || 0; // no source statement loaded: fall back to statement value
+        }
+        s.holdQty += q; s.holdCost += costIn;
+      }
+    }
+  }
+  // finalize
+  const symList = Object.values(syms).map(s => ({
+    platform:s.platform, symbol:s.symbol, currency:s.currency,
+    buyCount:s.buyCount, buyQty:s.buyQty, buyValue:s.buyValue,
+    avgBuy: s.buyQty>0 ? s.buyValue/s.buyQty : null, minBuy:s.minBuy, maxBuy:s.maxBuy,
+    sellCount:s.sellCount, sellQty:s.sellQty, sellValue:s.sellValue,
+    avgSell: s.sellQty>0 ? s.sellValue/s.sellQty : null, minSell:s.minSell, maxSell:s.maxSell,
+    holdQty:s.holdQty, avgHold: s.holdQty>1e-12 ? s.holdCost/s.holdQty : null,
+    realized: s.hasProvided ? s.providedPnl : (s.sellCount>0 ? s.computedPnl : null),
+    fees:s.fees, spreads:s.spreads
+  }));
+  const acctList = Object.values(acct).map(a => {
+    if (!a.hasRealized){
+      // sum computed per-symbol realized for this platform/currency
+      let c = 0, any = false;
+      for (const s of symList){
+        if (s.platform===a.platform && s.currency===a.currency && s.realized !== null){ c += s.realized; any = true; }
+      }
+      a.realized = any ? c : 0;
+    }
+    return a;
+  });
+  // transfers report
+  const transfers = [];
+  for (const p of pairs){
+    transfers.push({date:p.out.date, symbol:p.out.symbol, from:p.out.platform, to:p.in.platform,
+      qtySent:p.out.qty, qtyRecv:p.in.qty, feeUnits:(p.out.qty||0)-(p.in.qty||0),
+      carried:p.carried, value:p.out.value||0, currency:p.carriedCcy, ccyMismatch:p.ccyMismatch, status:'matched'});
+  }
+  for (const t of allTxns){
+    if (t.type==='transfer_out' && !t._pair)
+      transfers.push({date:t.date, symbol:t.symbol, from:t.platform, to:null, qtySent:t.qty,
+        qtyRecv:null, feeUnits:null, carried:t._unmatchedCost ?? null, value:t.value||0, currency:t.currency,
+        ccyMismatch:false, status:'unmatched-out'});
+    if (t.type==='transfer_in' && !t._pair)
+      transfers.push({date:t.date, symbol:t.symbol, from:null, to:t.platform, qtySent:null,
+        qtyRecv:t.qty, feeUnits:null, carried:t.value||0, value:t.value||0, currency:t.currency,
+        ccyMismatch:false, status:'unmatched-in'});
+  }
+  transfers.sort((a,b)=>(a.date||0)-(b.date||0));
+  return {accounts: acctList, symbols: symList, transfers};
+}
+
+// Find the header row in raw CSV/XLSX rows (handles Coinbase preamble etc.)
+function findHeaderRow(rows){
+  for (let i = 0; i < Math.min(rows.length, 40); i++){
+    const r = rows[i].map(normHeader);
+    const joined = r.join('|');
+    if ((joined.includes('action') && joined.includes('ticker')) ||
+        (joined.includes('transaction type') && joined.includes('asset')) ||
+        (joined.includes('transaction kind')) ||
+        (joined.includes('base amount') && joined.includes('quote currency')) ||
+        (joined.includes('price per share')) ||
+        (joined.includes('open rate') && joined.includes('close rate')) ||
+        (joined.includes('realized equity')) ||
+        (joined.includes('fiat amount')) ||
+        (joined.includes('symbol') && joined.includes('quantity') && joined.includes('value')) ||
+        (joined.includes('direction') && joined.includes('tx_hash')) ||
+        (joined.includes('operation date') && joined.includes('operation type')) ||
+        (joined.includes('ticker') && joined.includes('type') && joined.includes('total amount')))
+      return i;
+  }
+  return 0;
+}
+
+function parseGeneric(rawRows, filename){
+  // returns {txns, skipped, format, error}
+  const hi = findHeaderRow(rawRows);
+  const headers = rawRows[hi].map(x=>String(x??''));
+  const dataRows = rawRows.slice(hi+1).filter(r => r && r.some(c => c !== null && c !== undefined && String(c).trim() !== ''));
+  const fmt = detectFormat(headers);
+  if (!fmt) return {txns:[], skipped:[], format:null, error:'Unrecognized columns: ' + headers.filter(Boolean).slice(0,8).join(', ')};
+  let res;
+  if (fmt === 't212') res = parseT212(dataRows, headers);
+  else if (fmt === 'revolut') res = parseRevolut(dataRows, headers);
+  else if (fmt === 'revolut-crypto') res = parseRevolutCrypto(dataRows, headers);
+  else if (fmt === 'revolut-crypto2') res = parseRevolutCrypto2(dataRows, headers);
+  else if (fmt === 'cryptocom') res = parseCryptoCom(dataRows, headers);
+  else if (fmt === 'coinbase') res = parseCoinbase(dataRows, headers);
+  else if (fmt === 'delta') res = parseDelta(dataRows, headers);
+  else if (fmt === 'etoro-closed') res = parseEtoroClosed(dataRows, headers);
+  else if (fmt === 'etoro-activity') res = parseEtoroActivity(dataRows, headers, null);
+  else if (fmt === 'xrpledger') res = parseXrpLedger(dataRows, headers);
+  else if (fmt === 'ledgerlive') res = parseLedgerLive(dataRows, headers);
+  res.format = fmt;
+  return res;
+}
+
+// --- cross-file duplicate removal (overlapping statement exports) ---
+function txnKey(t){
+  return [t.platform, t.type, t.symbol||'', t.qty??'', t.value??'', t.date??'', t.fee??''].join('|');
+}
+// fileTxns: array of per-file txn arrays (in load order). A txn identical to one
+// in an EARLIER file is dropped; identical txns within the same file are kept
+// (recurring buys can legitimately repeat inside one statement).
+function dedupeAcrossFiles(fileTxns){
+  const seen = new Set();
+  return fileTxns.map(txns => {
+    const kept = txns.filter(t => !seen.has(txnKey(t)));
+    for (const t of kept) seen.add(txnKey(t));
+    return kept;
+  });
+}
+// ============================ CORE LOGIC END ============================
+
+// ------------ Browser app (only runs with a DOM) ------------
+if (typeof document !== 'undefined'){
+(function(){
+  function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+  function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+
+  const state = { files: [], fx: {rates:{}, date:null} }; // files: {name, format, txns, skipped, error}
+  state.hiddenCcys = new Set((lsGet('tsa_hiddenCcys')||'').split(',').filter(Boolean));
+  state.xferCollapsed = lsGet('tsa_xferCollapsed') === '1';
+  let filterPlatform = 'ALL';
+  let sortKey = 'buyValue', sortDir = -1;
+
+  // --- persistence: loaded statements are kept in this browser (IndexedDB) ---
+  let db = null;
+  function idbOpen(){
+    return new Promise(res=>{
+      try{
+        const rq = indexedDB.open('tsa', 1);
+        rq.onupgradeneeded = ()=>rq.result.createObjectStore('files', {keyPath:'name'});
+        rq.onsuccess = ()=>res(rq.result);
+        rq.onerror = ()=>res(null);
+      }catch(e){ res(null); }
+    });
+  }
+  function cleanTxns(txns){
+    return (txns||[]).map(t=>{ const o={}; for (const k in t){ if (k[0] !== '_') o[k]=t[k]; } return o; });
+  }
+  function saveFileRec(f){
+    if (!db) return;
+    try{ db.transaction('files','readwrite').objectStore('files').put(
+      {name:f.name, format:f.format, txns:cleanTxns(f.txns), skipped:f.skipped||[], error:f.error||null, savedAt:f.savedAt||Date.now()}); }catch(e){}
+  }
+  function deleteFileRec(name){
+    if (!db) return;
+    try{ db.transaction('files','readwrite').objectStore('files').delete(name); }catch(e){}
+  }
+  function clearSavedRecs(){
+    if (!db) return;
+    try{ db.transaction('files','readwrite').objectStore('files').clear(); }catch(e){}
+  }
+  // same-name file replaces the previous version (re-exports), then is saved
+  function addFile(obj){
+    obj.savedAt = Date.now();
+    const i = state.files.findIndex(f=>f.name===obj.name);
+    if (i > -1) state.files[i] = obj; else state.files.push(obj);
+    saveFileRec(obj);
+    render();
+  }
+  (async ()=>{
+    db = await idbOpen();
+    if (!db) return;
+    try{
+      const rq = db.transaction('files').objectStore('files').getAll();
+      rq.onsuccess = ()=>{
+        const recs = (rq.result||[]).sort((a,b)=>(a.savedAt||0)-(b.savedAt||0));
+        for (const r of recs){ if (!state.files.some(f=>f.name===r.name)) state.files.push(r); }
+        if (recs.length) render();
+      };
+    }catch(e){}
+  })();
+
+  // live ECB reference rates for the combined-EUR row (manual override possible in the FX bar)
+  try{
+    fetch('https://api.frankfurter.dev/v1/latest?base=EUR')
+      .then(r=>r.json())
+      .then(j=>{ if (j && j.rates){ state.fx.rates = Object.assign({}, j.rates, state.fx.rates); state.fx.date = j.date; render(); } })
+      .catch(()=>{});
+  }catch(e){}
+
+  const $ = id => document.getElementById(id);
+  const dz = $('dropzone'), fi = $('fileinput');
+  dz.addEventListener('click', ()=>fi.click());
+  dz.addEventListener('dragover', e=>{e.preventDefault(); dz.classList.add('drag');});
+  dz.addEventListener('dragleave', ()=>dz.classList.remove('drag'));
+  dz.addEventListener('drop', e=>{e.preventDefault(); dz.classList.remove('drag'); handleFiles(e.dataTransfer.files);});
+  fi.addEventListener('change', ()=>{handleFiles(fi.files); fi.value='';});
+
+  function handleFiles(list){
+    for (const f of list){
+      if (/\.(xlsx|xls)$/i.test(f.name)) readXlsx(f);
+      else readCsv(f);
+    }
+  }
+
+  function readCsv(file){
+    Papa.parse(file, {skipEmptyLines:'greedy', complete: r => {
+      const res = parseGeneric(r.data, file.name);
+      addFile({name:file.name, format:res.format, txns:res.txns||[], skipped:res.skipped||[], error:res.error||null});
+    }, error: e => {
+      addFile({name:file.name, format:null, txns:[], skipped:[], error:'Could not read CSV: '+e.message});
+    }});
+  }
+
+  function readXlsx(file){
+    const reader = new FileReader();
+    reader.onload = e => {
+      try{
+        const wb = XLSX.read(new Uint8Array(e.target.result), {type:'array', cellDates:true});
+        let txns = [], skipped = [], formats = [];
+        // pass 1: closed positions (to collect position IDs)
+        let closedIds = null;
+        for (const sn of wb.SheetNames){
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], {header:1, raw:true, defval:''});
+          if (!rows.length) continue;
+          const hi = findHeaderRow(rows);
+          const headers = rows[hi].map(x=>String(x??''));
+          if (detectFormat(headers) === 'etoro-closed'){
+            const res = parseEtoroClosed(rows.slice(hi+1).filter(r=>r.some(c=>String(c??'').trim()!=='')), headers);
+            txns = txns.concat(res.txns); skipped = skipped.concat(res.skipped);
+            closedIds = res.posIds; formats.push('eToro Closed Positions');
+          }
+        }
+        // pass 2: everything else
+        for (const sn of wb.SheetNames){
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], {header:1, raw:true, defval:''});
+          if (!rows.length) continue;
+          const hi = findHeaderRow(rows);
+          const headers = rows[hi].map(x=>String(x??''));
+          const fmt = detectFormat(headers);
+          if (!fmt || fmt === 'etoro-closed') continue;
+          const dataRows = rows.slice(hi+1).filter(r=>r.some(c=>String(c??'').trim()!==''));
+          let res;
+          if (fmt === 'etoro-activity') { res = parseEtoroActivity(dataRows, headers, closedIds); formats.push('eToro Account Activity'); }
+          else { res = parseGeneric(rows, file.name); formats.push(fmt); }
+          txns = txns.concat(res.txns||[]); skipped = skipped.concat(res.skipped||[]);
+        }
+        const fmt = formats.length ? formats.join(' + ') : null;
+        addFile({name:file.name, format:fmt, txns, skipped,
+          error: fmt ? null : 'No recognized sheets found in this workbook'});
+      } catch(err){
+        addFile({name:file.name, format:null, txns:[], skipped:[], error:'Could not read Excel file: '+err.message});
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function fmtNum(v, dec){
+    if (v === null || v === undefined || !isFinite(v)) return '—';
+    if (dec === undefined){
+      const a = Math.abs(v);
+      dec = a >= 1000 ? 2 : a >= 1 ? 2 : a > 0 ? 6 : 2;
+    }
+    return v.toLocaleString('en-US', {minimumFractionDigits:dec, maximumFractionDigits:dec});
+  }
+  function fmtQty(v){
+    if (v === null || v === undefined || !isFinite(v)) return '—';
+    return v.toLocaleString('en-US', {maximumFractionDigits:8});
+  }
+
+  function render(){
+    // remove transactions duplicated across overlapping statement files
+    const dedupedPerFile = dedupeAcrossFiles(state.files.map(f=>f.txns));
+    state.files.forEach((f,i)=>{
+      f.kept = dedupedPerFile[i];
+      f.dupCount = f.txns.length - f.kept.length;
+    });
+    // file list
+    const fl = $('filelist'); fl.innerHTML = '';
+    state.files.forEach((f,i)=>{
+      const d = document.createElement('div'); d.className='filerow';
+      let inner = '<span>📄 '+f.name+'</span>';
+      if (f.format) inner += '<span class="fmt">'+f.format+'</span>';
+      if (f.kept && f.kept.length) inner += '<span class="cnt">'+f.kept.length+' transactions</span>';
+      if (f.dupCount) inner += '<span class="warn">'+f.dupCount+' duplicates of other files ignored</span>';
+      if (f.skipped.length) inner += '<span class="warn">'+f.skipped.length+' rows skipped (non-trade)</span>';
+      if (f.error) inner += '<span class="err">'+f.error+'</span>';
+      inner += '<button data-i="'+i+'">remove</button>';
+      d.innerHTML = inner;
+      d.querySelector('button').addEventListener('click', ev=>{
+        const idx = +ev.target.dataset.i;
+        deleteFileRec(state.files[idx].name);
+        state.files.splice(idx,1); render();
+      });
+      fl.appendChild(d);
+    });
+    $('clearsaved').style.display = state.files.length ? 'inline-block' : 'none';
+    // skipped log
+    const allSkipped = {};
+    state.files.forEach(f=>f.skipped.forEach(s=>{allSkipped[s]=(allSkipped[s]||0)+1;}));
+    const sk = $('skiplog');
+    const keys = Object.keys(allSkipped);
+    if (keys.length){
+      sk.style.display='block';
+      sk.innerHTML = '<b>Skipped row types</b> (conversions and other non-trade rows): ' +
+        keys.map(k=>k+' ×'+allSkipped[k]).join(' · ');
+    } else sk.style.display='none';
+
+    const allTxns = state.files.flatMap(f=>f.kept || f.txns);
+    $('results').style.display = allTxns.length ? 'block' : 'none';
+    if (!allTxns.length) return;
+
+    const stats = computeStats(allTxns);
+    renderOverview(stats);
+    renderTransfers(stats);
+    renderChips(stats);
+    renderTable(stats);
+    window.__lastStats = stats;
+  }
+
+  function xferSummaryHtml(list){
+    // net value of coins that left to external / not-yet-loaded wallets
+    const per = {};
+    for (const x of list){
+      if (!per[x.currency]) per[x.currency] = {outV:0, outC:0, inV:0};
+      if (x.status==='unmatched-out'){ per[x.currency].outV += x.value||0; per[x.currency].outC += x.carried||0; }
+      else if (x.status==='unmatched-in'){ per[x.currency].inV += x.value||0; }
+    }
+    const parts = [];
+    for (const c in per){
+      const p = per[c];
+      if (!p.outV && !p.inV && !p.outC) continue;
+      parts.push('<b>'+c+'</b>: sent out '+fmtNum(p.outV,2)+' − received '+fmtNum(p.inV,2)+
+        ' = <b class="'+((p.outV-p.inV)>=0?'':'pos')+'">net '+fmtNum(p.outV-p.inV,2)+' '+c+'</b>'+
+        ' <span style="opacity:.8">(market value at transfer date · cost basis of coins sent: '+fmtNum(p.outC,2)+' '+c+')</span>');
+    }
+    return parts.length ? '<b>Unmatched transfers — value held in external / unloaded wallets:</b><br>' + parts.join('<br>') : '';
+  }
+
+  function renderTransfers(stats){
+    const sec = $('xfersection');
+    const list = (stats.transfers || []).filter(x =>
+      filterPlatform==='ALL' || x.from===filterPlatform || x.to===filterPlatform);
+    if (!list.length){ sec.style.display='none'; return; }
+    sec.style.display='block';
+    $('xfersummary').innerHTML = xferSummaryHtml(list);
+    $('xfertoggle').textContent = state.xferCollapsed ? 'Show details ('+list.length+')' : 'Hide';
+    $('xferwrap').style.display = state.xferCollapsed ? 'none' : 'block';
+    $('xfernote').style.display = state.xferCollapsed ? 'none' : 'block';
+    if (state.xferCollapsed) return;
+    const tbody = document.querySelector('#xfertable tbody');
+    tbody.innerHTML = list.map(x=>{
+      const d = x.date ? new Date(x.date).toISOString().slice(0,10) : '—';
+      let status, cls='';
+      if (x.status==='matched'){ status='✓ Matched — cost basis carried'; cls='pos'; }
+      else if (x.status==='unmatched-out'){ status='⚠ No matching deposit in loaded files'; cls='neg'; }
+      else { status='⚠ No matching withdrawal — valued at statement value'; cls='neg'; }
+      if (x.ccyMismatch) status += ' (cost carried in '+x.currency+')';
+      return '<tr><td>'+d+'</td><td class="sym">'+x.symbol+'</td>'+
+        '<td>'+(x.from||'?')+'</td><td>'+(x.to||'?')+'</td>'+
+        '<td>'+fmtQty(x.qtySent)+'</td><td>'+fmtQty(x.qtyRecv)+'</td>'+
+        '<td>'+(x.feeUnits===null?'—':fmtQty(x.feeUnits))+'</td>'+
+        '<td>'+fmtNum(x.carried)+' '+x.currency+'</td>'+
+        '<td class="'+cls+'" style="text-align:left">'+status+'</td></tr>';
+    }).join('');
+  }
+
+  const MONEY_FIELDS = ['deposits','withdrawals','fees','spreads','dividends','interest','buyValue','sellValue','realized'];
+
+  function addOverviewSection(ov, titleText, c, ccy, hideableCcy){
+    const title = document.createElement('div'); title.className='ccy-title';
+    title.textContent = titleText;
+    if (hideableCcy){
+      const btn = document.createElement('a');
+      btn.href = '#';
+      btn.textContent = ' · hide';
+      btn.style.cssText = 'color:var(--muted);font-weight:400;font-size:11.5px;text-decoration:none;margin-left:8px';
+      btn.addEventListener('click', e=>{
+        e.preventDefault();
+        state.hiddenCcys.add(hideableCcy);
+        lsSet('tsa_hiddenCcys', [...state.hiddenCcys].join(','));
+        render();
+      });
+      title.appendChild(btn);
+    }
+    ov.appendChild(title);
+    const grid = document.createElement('div'); grid.className='cards';
+    const cards = [
+      ['Deposits', c.deposits, ''],
+      ['Withdrawals', c.withdrawals, ''],
+      ['Net deposited', c.deposits - c.withdrawals, ''],
+      ['Realized P&L', c.realized, 'pn'],
+      ['Fees', c.fees, c.fees>0?'neg':''],
+      ['Spreads', c.spreads, c.spreads>0?'neg':''],
+      ['Total buys', c.buyValue, '', c.buyCount+' trades'],
+      ['Total sells', c.sellValue, '', c.sellCount+' trades'],
+      ['Dividends', c.dividends, c.dividends>0?'pos':''],
+      ['Interest / rewards', c.interest, c.interest>0?'pos':''],
+    ];
+    for (const [lbl,val,cls,sub] of cards){
+      const cd = document.createElement('div'); cd.className='card';
+      let vc = cls==='pn' ? (val>=0?'pos':'neg') : cls;
+      cd.innerHTML = '<div class="lbl">'+lbl+'</div><div class="val '+vc+'">'+fmtNum(val,2)+' '+ccy+'</div>'+(sub?'<div class="sub2">'+sub+'</div>':'');
+      grid.appendChild(cd);
+    }
+    ov.appendChild(grid);
+  }
+
+  function renderOverview(stats){
+    // respect the platform filter chips
+    const accounts = stats.accounts.filter(a => filterPlatform==='ALL' || a.platform===filterPlatform);
+    const byCcy = {};
+    for (const a of accounts){
+      if (!byCcy[a.currency]) byCcy[a.currency] = {deposits:0,withdrawals:0,fees:0,spreads:0,dividends:0,interest:0,buyValue:0,sellValue:0,buyCount:0,sellCount:0,realized:0, platforms:[]};
+      const c = byCcy[a.currency];
+      for (const k of [...MONEY_FIELDS,'buyCount','sellCount']) c[k]+=a[k];
+      c.platforms.push(a.platform);
+    }
+    const ov = $('overview'); ov.innerHTML='';
+    const hiddenPresent = [];
+    for (const ccy in byCcy){
+      if (state.hiddenCcys.has(ccy)){ hiddenPresent.push(ccy); continue; }
+      const c = byCcy[ccy];
+      addOverviewSection(ov, ccy + '  ·  ' + [...new Set(c.platforms)].join(', '), c, ccy, ccy);
+    }
+    // ALL COMBINED row, converted to EUR (hidden currencies are excluded)
+    const ccys = Object.keys(byCcy).filter(c => !state.hiddenCcys.has(c));
+    if (ccys.length && !(ccys.length===1 && ccys[0]==='EUR')){
+      const tot = {deposits:0,withdrawals:0,fees:0,spreads:0,dividends:0,interest:0,buyValue:0,sellValue:0,buyCount:0,sellCount:0,realized:0, platforms:[]};
+      const missing = [];
+      for (const ccy of ccys){
+        const rate = ccy==='EUR' ? 1 : state.fx.rates[ccy];
+        if (!rate){ missing.push(ccy); continue; }
+        const c = byCcy[ccy];
+        for (const f of MONEY_FIELDS) tot[f] += c[f]/rate;
+        tot.buyCount += c.buyCount; tot.sellCount += c.sellCount;
+        tot.platforms.push(...c.platforms);
+      }
+      if (!missing.length){
+        addOverviewSection(ov, '★ ALL COMBINED · EUR' + (filterPlatform==='ALL' ? '' : ' · ' + filterPlatform), tot, 'EUR');
+      } else {
+        const warn = document.createElement('div'); warn.className='note';
+        warn.textContent = 'Combined EUR totals need an FX rate for: ' + missing.join(', ') + ' — enter it in the FX bar below.';
+        ov.appendChild(warn);
+      }
+    }
+    if (hiddenPresent.length){
+      const d = document.createElement('div'); d.className='note';
+      d.innerHTML = 'Hidden currencies (excluded from view and the combined EUR total): ' +
+        hiddenPresent.map(c=>'<a href="#" data-show="'+c+'" style="color:var(--blue);text-decoration:none">'+c+' ✕</a>').join(' &nbsp; ');
+      d.querySelectorAll('a[data-show]').forEach(a=>a.addEventListener('click', e=>{
+        e.preventDefault();
+        state.hiddenCcys.delete(a.dataset.show);
+        lsSet('tsa_hiddenCcys', [...state.hiddenCcys].join(','));
+        render();
+      }));
+      ov.appendChild(d);
+    }
+    renderFx(stats);
+  }
+
+  function renderFx(stats){
+    const ccys = [...new Set(stats.accounts.map(a=>a.currency))].filter(c=>c!=='EUR');
+    const bar = $('fxbar');
+    if (!ccys.length){ bar.style.display='none'; return; }
+    bar.style.display='block';
+    bar.innerHTML = '<b>FX rates for the combined-EUR row</b> &nbsp;(1 EUR =) ' +
+      ccys.map(c=>' <label>'+c+' <input data-ccy="'+c+'" type="number" min="0" step="0.0001" style="width:90px;background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:2px 6px" value="'+(state.fx.rates[c]!==undefined?state.fx.rates[c]:'')+'"></label>').join(' ') +
+      (state.fx.date ? ' &nbsp;·&nbsp; ECB reference rates, '+state.fx.date+' (editable)' : ' &nbsp;·&nbsp; could not load live rates — enter them manually');
+    bar.querySelectorAll('input').forEach(inp=>inp.addEventListener('change', ()=>{
+      const v = parseFloat(inp.value);
+      if (v > 0){ state.fx.rates[inp.dataset.ccy] = v; render(); }
+    }));
+  }
+
+  function renderChips(stats){
+    const platforms = ['ALL', ...new Set(stats.symbols.map(s=>s.platform))];
+    const pc = $('platformchips'); pc.innerHTML='';
+    for (const p of platforms){
+      const c = document.createElement('span');
+      c.className = 'chip' + (filterPlatform===p?' on':'');
+      c.textContent = p==='ALL' ? 'All platforms' : p;
+      c.addEventListener('click', ()=>{filterPlatform=p; render();});
+      pc.appendChild(c);
+    }
+  }
+
+  const COLS = [
+    ['symbol','Symbol'],['platform','Platform'],['currency','Ccy'],
+    ['buyCount','Buys #'],['buyQty','Buy Qty'],['avgBuy','Avg Buy'],['minBuy','Low Buy'],['maxBuy','High Buy'],['buyValue','Total Bought'],
+    ['sellCount','Sells #'],['avgSell','Avg Sell'],['minSell','Low Sell'],['maxSell','High Sell'],['sellValue','Total Sold'],
+    ['holdQty','Holding Qty'],['avgHold','Avg Cost (holdings)'],
+    ['realized','Realized P&L'],['fees','Fees'],['spreads','Spread']
+  ];
+
+  function renderTable(stats){
+    const q = $('search').value.trim().toUpperCase();
+    let rows = stats.symbols.filter(s =>
+      (filterPlatform==='ALL' || s.platform===filterPlatform) &&
+      (!q || s.symbol.toUpperCase().includes(q)));
+    rows.sort((a,b)=>{
+      let av=a[sortKey], bv=b[sortKey];
+      if (av===null||av===undefined) av=-Infinity; if (bv===null||bv===undefined) bv=-Infinity;
+      if (typeof av==='string') return sortDir * av.localeCompare(bv);
+      return sortDir * (av-bv);
+    });
+    const thead = document.querySelector('#symtable thead');
+    thead.innerHTML = '<tr>'+COLS.map(([k,l])=>'<th data-k="'+k+'" class="'+(k===sortKey?'sorted':'')+'">'+l+(k===sortKey?(sortDir<0?' ▼':' ▲'):'')+'</th>').join('')+'</tr>';
+    thead.querySelectorAll('th').forEach(th=>th.addEventListener('click',()=>{
+      const k=th.dataset.k;
+      if (sortKey===k) sortDir*=-1; else {sortKey=k; sortDir=-1;}
+      render();
+    }));
+    const tbody = document.querySelector('#symtable tbody');
+    if (!rows.length){ tbody.innerHTML='<tr><td colspan="'+COLS.length+'" class="empty">No instruments match.</td></tr>'; return; }
+    tbody.innerHTML = rows.map(s=>'<tr>'+COLS.map(([k])=>{
+      let v = s[k];
+      if (k==='symbol') return '<td class="sym">'+v+'</td>';
+      if (k==='platform'||k==='currency') return '<td>'+v+'</td>';
+      if (k==='buyCount'||k==='sellCount') return '<td>'+v+'</td>';
+      if (k==='buyQty'||k==='holdQty') return '<td>'+fmtQty(v)+'</td>';
+      if (k==='realized'){
+        const cls = v===null?'':(v>=0?'pos':'neg');
+        return '<td class="'+cls+'">'+fmtNum(v)+'</td>';
+      }
+      return '<td>'+fmtNum(v)+'</td>';
+    }).join('')+'</tr>').join('');
+  }
+
+  $('search').addEventListener('input', render);
+  $('clearsaved').addEventListener('click', ()=>{
+    state.files = [];
+    clearSavedRecs();
+    render();
+  });
+  $('xfertoggle').addEventListener('click', ()=>{
+    state.xferCollapsed = !state.xferCollapsed;
+    lsSet('tsa_xferCollapsed', state.xferCollapsed ? '1' : '0');
+    render();
+  });
+  $('exportbtn').addEventListener('click', ()=>{
+    const stats = window.__lastStats; if (!stats) return;
+    const header = COLS.map(([,l])=>l).join(',');
+    const lines = stats.symbols.map(s=>COLS.map(([k])=>{
+      const v = s[k];
+      if (v===null||v===undefined) return '';
+      return typeof v==='string' ? '"'+v+'"' : v;
+    }).join(','));
+    const blob = new Blob([header+'\n'+lines.join('\n')], {type:'text/csv'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'trading-analysis.csv';
+    a.click();
+  });
+})();
+}
+
+// Node test hook
+if (typeof module !== 'undefined' && module.exports){
+  module.exports = {num, parseDate, detectFormat, parseGeneric, computeStats, matchTransfers,
+    parseT212, parseRevolut, parseRevolutCrypto, parseRevolutCrypto2, parseCryptoCom, parseCoinbase,
+    parseDelta, parseEtoroClosed, parseEtoroActivity, parseXrpLedger, parseLedgerLive,
+    txnKey, dedupeAcrossFiles, findHeaderRow};
+}
+</script>
+</body>
+</html>
