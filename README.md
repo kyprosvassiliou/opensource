@@ -6,7 +6,7 @@ Tools I built for myself — shared in case they save you the same money and tim
 
 When I sat down to file my tax report, I was a few transactions over the pricing tier of the crypto tax service I was using. Crossing that limit meant the report would have cost me about **4× the tax I actually owed** — and it didn't even produce a report for my country. So instead of paying, I built the tools myself, and I keep adding tools here as I need them.
 
-Everything in this repo follows the same principles: **runs locally on your own machine, no accounts, no servers, your data never leaves your computer.**
+The first tools happen to be about trading and taxes, but this repo isn't limited to that — anything I build that solves a real problem will land here. Whatever the topic, every tool will be **useful one way or another**, and all follow the same principles: **runs locally on your own machine, no accounts, no servers, your data never leaves your computer.**
 
 ## The tools
 
